@@ -11,7 +11,7 @@ AUTO_LOAD = ['network']
 
 influxdb_ns = cg.esphome_ns.namespace('influxdb2')
 
-InfluxDBWriter = influxdb_ns.class_('InfluxDBWriter', cg.Component, cg.Controller)
+InfluxDBWriter = influxdb_ns.class_('InfluxDBWriter', cg.Component)
 
 CONF_HOST = 'host'
 CONF_ORG_ID = 'orgid'
@@ -58,9 +58,9 @@ CONFIG_SCHEMA = cv.Schema({
 
 
 @coroutine_with_priority(40)
-def to_code(config):
+async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
-    yield cg.register_component(var, config)
+    await cg.register_component(var, config)
 
     cg.add(var.set_host(config[CONF_HOST]))
     cg.add(var.set_port(config[CONF_PORT]))
@@ -79,11 +79,11 @@ def to_code(config):
             field_key = sensor_config[CONF_FIELD_KEY]
             if CONF_MEASUREMENT in sensor_config:
                 measurement = f"\"{sensor_config[CONF_MEASUREMENT]}\""
+                cg.add(var.add_setup_callback(cg.RawExpression(
+                        f"[]() -> EntityBase* {{ {sensor_id}->add_on_state_callback([=](auto state) {{ {config[CONF_ID]}->influxdb_register_entity({sensor_id}, {measurement}, \"{tags}\", \"{field_key}\", state); }}); return {sensor_id}; }}")))
             else:
-                measurement = f"{sensor_id}->get_object_id()"
-
-            cg.add(var.add_setup_callback(cg.RawExpression(
-                    f"[]() -> EntityBase* {{ {sensor_id}->add_on_state_callback([=](auto state) {{ {config[CONF_ID]}->influxdb_register_entity({sensor_id}, {measurement}, \"{tags}\", \"{field_key}\", state); }}); return {sensor_id}; }}")))
+                cg.add(var.add_setup_callback(cg.RawExpression(
+                        f"[]() -> EntityBase* {{ {sensor_id}->add_on_state_callback([=](auto state) {{ char buf[OBJECT_ID_MAX_LEN]; auto sr = {sensor_id}->get_object_id_to(buf); {config[CONF_ID]}->influxdb_register_entity({sensor_id}, sr.str(), \"{tags}\", \"{field_key}\", state); }}); return {sensor_id}; }}")))
         else:
             cg.add(var.add_setup_callback(cg.RawExpression(
                 f"[]() -> EntityBase* {{ return {sensor_id}; }}")))
